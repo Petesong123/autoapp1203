@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -85,6 +85,23 @@ sources: list[tuple[str, bytes | Path]] = [
 ]
 sources.extend((Path(p).name, Path(p)) for p in st.session_state.get("local_files", []))
 
+if not sources and (not LOCAL_MODE or "local_files" not in st.session_state):
+    if LOCAL_MODE:
+        input_dir = ROOT / "input"
+        demo_paths = discover_excel_files(input_dir) if input_dir.is_dir() else []
+    else:
+        demo_paths = [
+            ROOT / "input" / name
+            for name in ("production_A.xlsx", "production_B.xlsx", "production_C.xlsx")
+            if (ROOT / "input" / name).is_file()
+        ]
+    sources.extend((path.name, path) for path in demo_paths)
+    if demo_paths:
+        if LOCAL_MODE:
+            st.info("input 폴더의 기본 엑셀 데이터를 표시 중입니다. 다른 폴더나 파일을 선택할 수 있습니다.")
+        else:
+            st.info("현재는 저장소에 포함된 production_A/B/C 실습용 더미 데이터를 표시 중입니다.")
+
 if not sources:
     st.info("사이드바에서 엑셀 파일을 업로드하거나, 로컬 실행 모드에서 분석 폴더를 선택하세요.")
     st.markdown(
@@ -163,6 +180,60 @@ cols = st.columns(7)
 for col, card in zip(cols, cards):
     col.metric(card[0], card[1], card[2] if len(card) == 3 else None)
 
+st.subheader("보고서 미리보기 및 다운로드")
+st.caption(f"보고서 필터: {start_date} ~ {end_date} · {len(selected_lines)}개 라인 · {len(selected_products)}개 품목")
+word_bytes = generate_word_report(
+    filtered, analysis, insights, loaded.issues, target_rate, defect_limit,
+    template_path=ROOT / "templates" / "report_template.docx",
+)
+excel_bytes = export_excel_report(filtered, analysis, loaded.issues)
+download_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+with st.expander("Word 보고서 미리보기 · 현재 필터 적용", expanded=True):
+    st.markdown("### 생산실적 분석 보고서")
+    st.caption(f"분석 대상 기간: {start_date} ~ {end_date}")
+    st.markdown(
+        f"**분석 개요:** {len(filtered):,}건, 생산라인 {filtered['생산라인'].nunique()}개, "
+        f"품목 {filtered['품목'].nunique()}개를 분석했습니다."
+    )
+    st.markdown(
+        f"**종합 실적:** 계획 {kpi['계획수량']:,.0f} · 실제 {kpi['생산수량']:,.0f} · "
+        f"달성률 {kpi['달성률']:.2f}% · 불량 {kpi['불량수량']:,.0f} "
+        f"({kpi['불량률']:.2f}%) · 양품 {kpi['양품수량']:,.0f} · "
+        f"정지 {kpi['정지시간(분)']:,.0f}분"
+    )
+    st.markdown("**생산라인별 분석**")
+    st.dataframe(analysis["생산라인별"], use_container_width=True, hide_index=True)
+    st.markdown("**제품별 분석**")
+    st.dataframe(analysis["제품별"], use_container_width=True, hide_index=True)
+    st.markdown("**종합 의견 및 후속 조치**")
+    for item in insights:
+        st.markdown(f"- {item}")
+st.info("Word 버튼은 .docx 파일을 다운로드합니다. 보고서 내용은 위 미리보기에서 확인할 수 있습니다.")
+
+download_col1, download_col2 = st.columns(2)
+download_col1.download_button(
+    "Word 업무 보고서 다운로드", word_bytes,
+    file_name=f"생산실적_분석보고서_{download_timestamp}.docx",
+    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    use_container_width=True,
+)
+download_col2.download_button(
+    "Excel 분석 자료 다운로드", excel_bytes,
+    file_name=f"생산실적_분석자료_{download_timestamp}.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    use_container_width=True,
+)
+
+if LOCAL_MODE and st.button("Word·Excel 파일을 output 폴더에 저장", type="primary"):
+    from report_engine import save_local_outputs
+
+    saved = save_local_outputs(
+        filtered, analysis, insights, loaded.issues, target_rate, defect_limit,
+        ROOT / "output", ROOT / "templates" / "report_template.docx",
+    )
+    st.success(f"결과물을 저장했습니다: {saved[0].name}, {saved[1].name}")
+
 st.subheader("생산 현황 시각화")
 left, right = st.columns(2)
 with left:
@@ -223,33 +294,3 @@ with tab_product:
     st.dataframe(analysis["제품별"], use_container_width=True, hide_index=True)
 with tab_date:
     st.dataframe(analysis["날짜별"], use_container_width=True, hide_index=True)
-
-st.subheader("보고서 생성 및 다운로드")
-st.caption(f"보고서 필터: {start_date} ~ {end_date} · {len(selected_lines)}개 라인 · {len(selected_products)}개 품목")
-word_bytes = generate_word_report(
-    filtered, analysis, insights, loaded.issues, target_rate, defect_limit,
-    template_path=ROOT / "templates" / "report_template.docx",
-)
-excel_bytes = export_excel_report(filtered, analysis, loaded.issues)
-download_col1, download_col2 = st.columns(2)
-download_col1.download_button(
-    "Word 업무 보고서 다운로드", word_bytes,
-    file_name="생산실적_분석보고서.docx",
-    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    use_container_width=True,
-)
-download_col2.download_button(
-    "Excel 분석 자료 다운로드", excel_bytes,
-    file_name="생산실적_분석자료.xlsx",
-    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    use_container_width=True,
-)
-
-if LOCAL_MODE and st.button("Word·Excel 파일을 output 폴더에 저장", type="primary"):
-    from report_engine import save_local_outputs
-
-    saved = save_local_outputs(
-        filtered, analysis, insights, loaded.issues, target_rate, defect_limit,
-        ROOT / "output", ROOT / "templates" / "report_template.docx",
-    )
-    st.success(f"결과물을 저장했습니다: {saved[0].name}, {saved[1].name}")
