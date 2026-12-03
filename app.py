@@ -100,7 +100,7 @@ if not sources:
 with st.spinner("파일 통합 및 데이터 검증 중..."):
     loaded = load_production_files(sources)
 
-if loaded.issues:
+if not loaded.issues.empty:
     with st.expander(f"데이터 검증 결과 · {len(loaded.issues)}건", expanded=loaded.data.empty):
         st.dataframe(loaded.issues, use_container_width=True, hide_index=True)
 
@@ -253,10 +253,3 @@ if LOCAL_MODE and st.button("Word·Excel 파일을 output 폴더에 저장", typ
         ROOT / "output", ROOT / "templates" / "report_template.docx",
     )
     st.success(f"결과물을 저장했습니다: {saved[0].name}, {saved[1].name}")
-
-pandas>=2.2.3,<3.0
-openpyxl>=3.1.5,<4.0
-python-docx>=1.1.2,<2.0
-streamlit>=1.41,<2.0
-plotly>=5.24,<7.0
-matplotlib>=3.9.2,<4.0
