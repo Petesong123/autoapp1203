@@ -406,6 +406,33 @@ def create_report_template(path: str | Path) -> Path:
     return output
 
 
+def find_report_template(project_root: str | Path) -> Path | None:
+    root = Path(project_root)
+    template_dirs: list[Path] = []
+    for parent in (root, root / "manufacturing_ax"):
+        if parent.is_dir():
+            template_dirs.extend(
+                child for child in parent.iterdir()
+                if child.is_dir() and child.name.casefold() == "templates"
+            )
+
+    docx_files = [
+        file
+        for directory in template_dirs
+        for file in directory.iterdir()
+        if file.is_file() and file.suffix.casefold() == ".docx"
+    ]
+    for file in docx_files:
+        if file.name.casefold() == "report_template.docx":
+            return file
+    for candidate in (root / "report_template.docx", root / "manufacturing_ax" / "report_template.docx"):
+        if candidate.is_file():
+            return candidate
+    if len(docx_files) == 1:
+        return docx_files[0]
+    return None
+
+
 def generate_word_report(
     data: pd.DataFrame,
     analysis: dict,
@@ -413,10 +440,10 @@ def generate_word_report(
     issues: pd.DataFrame,
     target_rate: float,
     defect_limit: float,
-    template_path: str | Path,
+    template_path: str | Path | None,
 ) -> bytes:
-    template = Path(template_path)
-    if template.is_file():
+    template = Path(template_path) if template_path is not None else None
+    if template is not None and template.is_file():
         document = Document(template)
     else:
         with tempfile.TemporaryDirectory(prefix="manufacturing_ax_template_") as temp_dir:

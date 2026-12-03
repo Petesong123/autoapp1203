@@ -14,6 +14,7 @@ from report_engine import (
     build_insights,
     discover_excel_files,
     export_excel_report,
+    find_report_template,
     generate_word_report,
     load_production_files,
 )
@@ -182,9 +183,15 @@ for col, card in zip(cols, cards):
 
 st.subheader("보고서 미리보기 및 다운로드")
 st.caption(f"보고서 필터: {start_date} ~ {end_date} · {len(selected_lines)}개 라인 · {len(selected_products)}개 품목")
-template_path = ROOT / "templates" / "report_template.docx"
-if not template_path.is_file():
-    st.warning("templates/report_template.docx를 찾지 못해 기본 Word 양식으로 보고서를 생성합니다.")
+template_path = find_report_template(ROOT)
+if template_path is None:
+    st.warning(
+        "Word 양식을 찾지 못했습니다. 저장소 루트의 templates/report_template.docx, "
+        "루트의 report_template.docx 또는 manufacturing_ax/templates/를 확인하세요. "
+        "기본 양식으로 보고서를 생성합니다."
+    )
+else:
+    st.caption(f"Word 양식: {template_path.relative_to(ROOT) if ROOT in template_path.parents else template_path.name}")
 word_bytes = generate_word_report(
     filtered, analysis, insights, loaded.issues, target_rate, defect_limit,
     template_path=template_path,
