@@ -182,9 +182,12 @@ for col, card in zip(cols, cards):
 
 st.subheader("보고서 미리보기 및 다운로드")
 st.caption(f"보고서 필터: {start_date} ~ {end_date} · {len(selected_lines)}개 라인 · {len(selected_products)}개 품목")
+template_path = ROOT / "templates" / "report_template.docx"
+if not template_path.is_file():
+    st.warning("templates/report_template.docx를 찾지 못해 기본 Word 양식으로 보고서를 생성합니다.")
 word_bytes = generate_word_report(
     filtered, analysis, insights, loaded.issues, target_rate, defect_limit,
-    template_path=ROOT / "templates" / "report_template.docx",
+    template_path=template_path,
 )
 excel_bytes = export_excel_report(filtered, analysis, loaded.issues)
 download_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")

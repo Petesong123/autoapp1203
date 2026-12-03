@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
+import tempfile
 from typing import Iterable, Sequence
 
 import matplotlib
@@ -415,9 +416,12 @@ def generate_word_report(
     template_path: str | Path,
 ) -> bytes:
     template = Path(template_path)
-    if not template.exists():
-        raise FileNotFoundError(f"Word 보고서 양식이 없습니다: {template}")
-    document = Document(template)
+    if template.is_file():
+        document = Document(template)
+    else:
+        with tempfile.TemporaryDirectory(prefix="manufacturing_ax_template_") as temp_dir:
+            fallback = create_report_template(Path(temp_dir) / "report_template.docx")
+            document = Document(fallback)
     dates = data["일자"].dt.date
     period = f"{dates.min():%Y-%m-%d} ~ {dates.max():%Y-%m-%d}"
     summary = analysis["summary"]
